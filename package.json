@@ -1,0 +1,33 @@
+{
+  "name": "globalworkforce-os",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev:api": "npm run start:dev -w apps/api",
+    "dev:web": "npm run dev -w apps/web",
+    "dev": "concurrently -k \"npm run dev:api\" \"npm run dev:web\"",
+    "build:api": "npm run build -w apps/api",
+    "build:web": "npm run build -w apps/web",
+    "build": "npm run build:api && npm run build:web",
+    "prisma:generate": "npm run prisma:generate -w apps/api",
+    "prisma:migrate": "npm run prisma:migrate -w apps/api",
+    "prisma:seed": "npm run prisma:seed -w apps/api",
+    "test:api": "npm run test -w apps/api",
+    "test:web": "playwright test",
+    "test:e2e": "node scripts/test-database.mjs",
+    "lint": "npm run typecheck -w apps/api && npm run lint -w apps/web",
+    "format": "prettier --write \"apps/api/src/**/*.ts\" \"apps/api/test/**/*.ts\"",
+    "prisma:deploy": "npm run prisma:deploy -w apps/api"
+  },
+  "devDependencies": {
+    "concurrently": "^8.2.2",
+    "@playwright/test": "1.60.0"
+  },
+  "engines": {
+    "node": ">=22.12 <23"
+  }
+}

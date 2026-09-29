@@ -1,0 +1,508 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// -----------------------------------------------------------------------------
+// ENUMS
+// -----------------------------------------------------------------------------
+
+enum TenantStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum UserRole {
+  PLATFORM_ADMIN
+  INTERNAL_OPS
+  CLIENT_ADMIN
+  CLIENT_HR
+  WORKER
+}
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+}
+
+enum CompanyStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum EmploymentStatus {
+  DRAFT
+  ONBOARDING
+  ACTIVE
+  PAUSED
+  TERMINATED
+}
+
+enum ComplianceRequirementType {
+  DOCUMENT
+  APPROVAL
+  POLICY_ACKNOWLEDGEMENT
+  RIGHT_TO_WORK
+}
+
+enum ContractType {
+  FULL_TIME
+  PART_TIME
+  FIXED_TERM
+  CONTRACTOR
+}
+
+enum ContractStatus {
+  DRAFT
+  IN_REVIEW
+  APPROVED
+  SENT
+  SIGNED
+  ACTIVE
+  TERMINATED
+}
+
+enum OnboardingPlanStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  BLOCKED
+  COMPLETED
+}
+
+enum OnboardingTaskType {
+  PROFILE_INFO
+  DOCUMENT_UPLOAD
+  POLICY_ACK
+  INTERNAL_REVIEW
+  CONTRACT_SIGNATURE
+}
+
+enum OnboardingTaskStatus {
+  TODO
+  IN_PROGRESS
+  BLOCKED
+  DONE
+}
+
+enum DocumentType {
+  PASSPORT
+  TAX_FORM
+  CONTRACT
+  RIGHT_TO_WORK
+  BANK_INFO
+  OTHER
+}
+
+enum DocumentStatus {
+  PENDING_REVIEW
+  APPROVED
+  REJECTED
+}
+
+enum PayrollCycleStatus {
+  DRAFT
+  COLLECTING_INPUTS
+  REVIEW
+  APPROVED
+  PAID
+  CLOSED
+}
+
+enum PayrollItemStatus {
+  PENDING
+  APPROVED
+  HELD
+  PAID
+}
+
+enum BenefitType {
+  HEALTH
+  DENTAL
+  VISION
+  RETIREMENT
+  LIFE_INSURANCE
+  OTHER
+}
+
+enum BenefitEnrollmentStatus {
+  NOT_ELIGIBLE
+  ELIGIBLE
+  ENROLLED
+  WAIVED
+  TERMINATED
+}
+
+enum SupportCaseCategory {
+  ONBOARDING
+  PAYROLL
+  BENEFITS
+  CONTRACT
+  DOCUMENTS
+  GENERAL
+}
+
+enum SupportCasePriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum SupportCaseStatus {
+  OPEN
+  IN_PROGRESS
+  WAITING_ON_CLIENT
+  WAITING_ON_WORKER
+  RESOLVED
+  CLOSED
+}
+
+// -----------------------------------------------------------------------------
+// MODELS
+// -----------------------------------------------------------------------------
+
+model Tenant {
+  id        String       @id @default(uuid())
+  name      String
+  slug      String       @unique
+  status    TenantStatus @default(ACTIVE)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  users                User[]
+  companies            Company[]
+  workers              Worker[]
+  contracts            EmploymentContract[]
+  onboardingPlans      OnboardingPlan[]
+  onboardingTasks      OnboardingTask[]
+  documents            Document[]
+  payrollCycles        PayrollCycle[]
+  payrollItems         PayrollItem[]
+  benefitEnrollments   BenefitEnrollment[]
+  supportCases         SupportCase[]
+  supportCaseComments  SupportCaseComment[]
+  auditLogs            AuditLog[]
+
+  @@index([slug])
+}
+
+model User {
+  id           String     @id @default(uuid())
+  tenantId     String?
+  email        String     @unique
+  passwordHash String
+  firstName    String
+  lastName     String
+  role         UserRole
+  status       UserStatus @default(ACTIVE)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  tenant   Tenant?  @relation(fields: [tenantId], references: [id])
+  worker   Worker?
+  
+  createdSupportCases SupportCase[] @relation("CreatedSupportCases")
+  assignedSupportCases SupportCase[] @relation("AssignedSupportCases")
+  supportCaseComments SupportCaseComment[]
+
+  @@index([tenantId])
+}
+
+model Company {
+  id                 String        @id @default(uuid())
+  tenantId           String
+  name               String
+  legalName          String
+  industry           String?
+  headquartersCountry String?
+  status             CompanyStatus @default(ACTIVE)
+  primaryContactName String?
+  primaryContactEmail String?
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+
+  tenant        Tenant         @relation(fields: [tenantId], references: [id])
+  workers       Worker[]
+  payrollCycles PayrollCycle[]
+  supportCases  SupportCase[]
+
+  @@unique([id, tenantId])
+  @@index([tenantId])
+}
+
+model Worker {
+  version          Int              @default(1)
+  id               String           @id @default(uuid())
+  tenantId         String
+  companyId        String
+  userId           String?          @unique
+  firstName        String
+  lastName         String
+  email            String
+  countryCode      String
+  jobTitle         String?
+  department       String?
+  employmentStatus EmploymentStatus @default(DRAFT)
+  startDate        DateTime?
+  endDate          DateTime?
+  managerName      String?
+  managerEmail     String?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  tenant             Tenant               @relation(fields: [tenantId], references: [id])
+  company            Company              @relation(fields: [companyId, tenantId], references: [id, tenantId])
+  user               User?                @relation(fields: [userId], references: [id])
+  contracts          EmploymentContract[]
+  onboardingPlans    OnboardingPlan[]
+  documents          Document[]
+  payrollItems       PayrollItem[]
+  benefitEnrollments BenefitEnrollment[]
+  supportCases       SupportCase[]
+
+  @@unique([tenantId, email])
+  @@index([tenantId, createdAt, id])
+  @@index([tenantId])
+  @@index([companyId])
+  @@index([userId])
+}
+
+model Country {
+  id                      String   @id @default(uuid())
+  code                    String   @unique // ISO alpha-2 or alpha-3
+  name                    String
+  region                  String?
+  currencyCode            String
+  payrollFrequency        String?
+  requiresLocalContract   Boolean  @default(false)
+  requiresRightToWorkCheck Boolean @default(false)
+  createdAt               DateTime @default(now())
+  updatedAt               DateTime @updatedAt
+
+  complianceRequirements ComplianceRequirement[]
+  contracts              EmploymentContract[]
+  payrollCycles          PayrollCycle[]
+}
+
+model ComplianceRequirement {
+  id              String                    @id @default(uuid())
+  countryId       String
+  name            String
+  description     String?
+  requirementType ComplianceRequirementType
+  isRequired      Boolean                   @default(true)
+  createdAt       DateTime                  @default(now())
+  updatedAt       DateTime                  @updatedAt
+
+  country Country @relation(fields: [countryId], references: [id])
+
+  @@index([countryId])
+}
+
+model EmploymentContract {
+  id                   String         @id @default(uuid())
+  tenantId             String
+  workerId             String
+  countryId            String
+  contractType         ContractType
+  status               ContractStatus @default(DRAFT)
+  compensationAmount   Decimal
+  compensationCurrency String
+  effectiveDate        DateTime
+  terminationDate      DateTime?
+  createdAt            DateTime       @default(now())
+  updatedAt            DateTime       @updatedAt
+
+  tenant  Tenant  @relation(fields: [tenantId], references: [id])
+  worker  Worker  @relation(fields: [workerId], references: [id], onDelete: NoAction)
+  country Country @relation(fields: [countryId], references: [id])
+
+  @@index([tenantId])
+  @@index([workerId])
+}
+
+model OnboardingPlan {
+  id          String               @id @default(uuid())
+  tenantId    String
+  workerId    String
+  status      OnboardingPlanStatus @default(NOT_STARTED)
+  dueDate     DateTime?
+  completedAt DateTime?
+  createdAt   DateTime             @default(now())
+  updatedAt   DateTime             @updatedAt
+
+  tenant Tenant           @relation(fields: [tenantId], references: [id])
+  worker Worker           @relation(fields: [workerId], references: [id], onDelete: NoAction)
+  tasks  OnboardingTask[]
+
+  @@index([tenantId])
+  @@index([workerId])
+}
+
+model OnboardingTask {
+  id               String               @id @default(uuid())
+  tenantId         String
+  onboardingPlanId String
+  title            String
+  description      String?
+  taskType         OnboardingTaskType
+  assignedToRole   UserRole
+  status           OnboardingTaskStatus @default(TODO)
+  dueDate          DateTime?
+  completedAt      DateTime?
+  createdAt        DateTime             @default(now())
+  updatedAt        DateTime             @updatedAt
+
+  tenant         Tenant         @relation(fields: [tenantId], references: [id])
+  onboardingPlan OnboardingPlan @relation(fields: [onboardingPlanId], references: [id])
+
+  @@index([tenantId])
+  @@index([onboardingPlanId])
+}
+
+model Document {
+  id               String         @id @default(uuid())
+  tenantId         String
+  workerId         String
+  uploadedByUserId String
+  documentType     DocumentType
+  fileName         String
+  fileUrl          String?
+  status           DocumentStatus @default(PENDING_REVIEW)
+  rejectionReason  String?
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  worker Worker @relation(fields: [workerId], references: [id], onDelete: NoAction)
+
+  @@index([tenantId])
+  @@index([workerId])
+}
+
+model PayrollCycle {
+  id          String             @id @default(uuid())
+  tenantId    String
+  companyId   String
+  countryId   String
+  periodStart DateTime
+  periodEnd   DateTime
+  payDate     DateTime
+  status      PayrollCycleStatus @default(DRAFT)
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+
+  tenant       Tenant        @relation(fields: [tenantId], references: [id])
+  company      Company       @relation(fields: [companyId], references: [id])
+  country      Country       @relation(fields: [countryId], references: [id])
+  payrollItems PayrollItem[]
+
+  @@index([tenantId])
+  @@index([companyId])
+}
+
+model PayrollItem {
+  id             String            @id @default(uuid())
+  tenantId       String
+  payrollCycleId String
+  workerId       String
+  grossAmount    Decimal
+  currency       String
+  status         PayrollItemStatus @default(PENDING)
+  notes          String?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  tenant       Tenant       @relation(fields: [tenantId], references: [id])
+  payrollCycle PayrollCycle @relation(fields: [payrollCycleId], references: [id])
+  worker       Worker       @relation(fields: [workerId], references: [id], onDelete: NoAction)
+
+  @@index([tenantId])
+  @@index([payrollCycleId])
+  @@index([workerId])
+}
+
+model BenefitEnrollment {
+  id            String                  @id @default(uuid())
+  tenantId      String
+  workerId      String
+  benefitType   BenefitType
+  providerName  String
+  status        BenefitEnrollmentStatus @default(NOT_ELIGIBLE)
+  effectiveDate DateTime?
+  createdAt     DateTime                @default(now())
+  updatedAt     DateTime                @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  worker Worker @relation(fields: [workerId], references: [id], onDelete: NoAction)
+
+  @@index([tenantId])
+  @@index([workerId])
+}
+
+model SupportCase {
+  id               String              @id @default(uuid())
+  tenantId         String
+  workerId         String?
+  companyId        String?
+  createdByUserId  String
+  assignedToUserId String?
+  category         SupportCaseCategory
+  priority         SupportCasePriority @default(MEDIUM)
+  status           SupportCaseStatus   @default(OPEN)
+  subject          String
+  description      String
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+
+  tenant         Tenant               @relation(fields: [tenantId], references: [id])
+  worker         Worker?              @relation(fields: [workerId], references: [id], onDelete: NoAction)
+  company        Company?             @relation(fields: [companyId], references: [id])
+  createdByUser  User                 @relation("CreatedSupportCases", fields: [createdByUserId], references: [id])
+  assignedToUser User?                @relation("AssignedSupportCases", fields: [assignedToUserId], references: [id])
+  comments       SupportCaseComment[]
+
+  @@index([tenantId])
+  @@index([workerId])
+  @@index([companyId])
+}
+
+model SupportCaseComment {
+  id            String   @id @default(uuid())
+  tenantId      String
+  supportCaseId String
+  authorUserId  String
+  body          String
+  isInternal    Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  tenant      Tenant      @relation(fields: [tenantId], references: [id])
+  supportCase SupportCase @relation(fields: [supportCaseId], references: [id])
+  authorUser  User        @relation(fields: [authorUserId], references: [id])
+
+  @@index([tenantId])
+  @@index([supportCaseId])
+}
+
+model AuditLog {
+  id          String   @id @default(uuid())
+  tenantId    String?
+  actorUserId String?
+  action      String
+  entityType  String
+  entityId    String
+  metadata    Json?
+  createdAt   DateTime @default(now())
+
+  tenant Tenant? @relation(fields: [tenantId], references: [id])
+
+  @@index([tenantId])
+  @@index([actorUserId])
+  @@index([entityType, entityId])
+}

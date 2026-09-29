@@ -1,0 +1,18 @@
+# Follow one request through the source
+
+[apps/web/src/App.tsx](../apps/web/src/App.tsx) owns sign-in, the accepted directory page, filters, the worker editor and activity display. Its `draft` is separate from `editing`: the former contains proposed profile fields, while the latter holds the accepted identity and version captured when Edit was chosen. A failed save changes the error message but retains both. `profileOf` in [api.ts](../apps/web/src/api.ts) selects editable fields rather than spreading the whole database record into a request.
+
+The request helper sends a bearer token from memory and translates a non-success response into an `ApiError`. It does not persist tokens in browser storage. Reloading therefore signs the learner out. Directory requests use an effect generation and cleanup flag so an older response cannot replace a later search or a new workspace session. Mutations disable relevant controls while pending; a successful response closes the editor and refreshes accepted data.
+
+[apps/api/src/app.ts](../apps/api/src/app.ts) builds a reusable Nest application, applies the `/api` prefix, assigns a request reference and limits JSON body size. `main.ts` loads an optional local environment file and listens only on loopback. The application factory is also used by integration tests, so those tests exercise the actual controller/filter/guard composition.
+
+[auth.ts](../apps/api/src/auth.ts) handles password verification, JWT issuance and the guard. The guard reloads the user and tenant on every protected request, checks their active state and allows the three operations roles. It derives the tenant from that database relationship. A caller-supplied tenant ID is never an authorization source. `password.ts` implements salted scrypt hashes using Node's asynchronous crypto API.
+
+[workers.ts](../apps/api/src/workers.ts) contains controllers and the worker service. Read the service before adding routes: create/update/status/delete pair their worker mutation with an audit insert inside one transaction. Profile input, version bounds, query parsing and the status graph live in [validation.ts](../apps/api/src/validation.ts). Error translation lives in `errors.ts`; database details are not sent to the browser.
+
+The Prisma schema declares the worker version, per-tenant email uniqueness and the composite company/tenant relationship. The migration materializes those constraints in PostgreSQL. Existing contracts, onboarding and payroll models remain available for later exercises. The seed creates two isolated sample workspaces and preserves existing demo records on repeat runs. Finally, the [verification harness](../scripts/test-database.mjs) owns a temporary PostgreSQL cluster, applies migrations, runs tests and stops it before removing only its own temporary directory.
+
+## `apps/web/src/App.tsx`: one file, two kinds of state
+
+The web app is a single 605-line component. Two pieces of state matter for the conflict exercise in chapter 03: `editing` (`useState<Worker | null>`, the *saved* worker being edited, including its `version`) and `draft` (`useState<Profile>`, the form's unsaved text). They are deliberately separate: a PUT sends `{ ...draft, version: editing.version }`, so the version the server checks is the one the user *loaded*, not something typed. On a 409 the app keeps `draft` and offers to reload `editing` ("Replace the form with the current saved worker? Copy any draft text you want to keep first."), which is the whole point of the split: the server refuses, the user loses nothing. Read the effect that fetches the list (it depends on `page`, `query`, `status` and a `reload` token) and the submit handler before attempting the two-tab exercise.
+
