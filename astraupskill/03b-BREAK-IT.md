@@ -6,7 +6,7 @@ Each step removes one guard, predicts the failure, runs the suite, then restores
 
 ## 1. Lose the version predicate
 
-In `apps/api/src/workers.ts`, inside `update`, delete the line `version,` from the `updateMany` `where` clause (keep `tenantId` and the status predicate). Prediction: the concurrency spec in `apps/api/test/workers.spec.ts` that updates the same worker from two stale clients no longer sees a `ConflictException` on the second write; the second client's data silently overwrites the first (a lost update), and `version` still increments twice, so the row *looks* healthy. Run `npm test --workspace @workforce/api` (or the api workspace's `npm test`). Note which assertion fails and what the persisted row contains. Restore the line.
+In `apps/api/src/workers.ts`, inside `update`, delete the line `version,` from the `updateMany` `where` clause (keep `tenantId` and the status predicate). Prediction: the concurrency spec in `apps/api/test/workers.spec.ts` that updates the same worker from two stale clients no longer sees a `ConflictException` on the second write; the second client's data silently overwrites the first (a lost update), and `version` still increments twice, so the row *looks* healthy. Run `npm run test:api` from the repo root (it resolves to `npm run test -w apps/api`; the workspace package is named plain `api`, so `--workspace api` also works). Note which assertion fails and what the persisted row contains. Restore the line.
 
 ## 2. Lose the tenant predicate on read
 
